@@ -1,0 +1,90 @@
+services:
+  # --- Database: PostgreSQL ---
+  db:
+    image: postgres:17-alpine
+    container_name: clinic-db
+    restart: always
+    environment:
+      POSTGRES_USER: clinic_admin
+      POSTGRES_PASSWORD: P@ssw0rd123
+      POSTGRES_DB: clinic_pos_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend_network
+
+  # --- Cache: Redis ---
+  cache:
+    image: redis:7-alpine
+    container_name: clinic-cache
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - backend_network
+
+  # --- Messaging: RabbitMQ ---
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: clinic-mq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"   # AMQP protocol
+      - "15672:15672" # Management UI
+    networks:
+      - backend_network
+
+  # --- Backend: .NET 10 API ---
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: clinic-api
+    restart: always
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=db;Database=clinic_pos_db;Username=clinic_admin;Password=P@ssw0rd123
+      - Redis__ConnectionString=cache:6379
+      - RabbitMQ__Host=rabbitmq
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    ports:
+      - "5000:8080"
+    networks:
+      - backend_network
+      - frontend_network
+
+  # --- Frontend: Next.js ---
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: clinic-web
+    restart: always
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - frontend_network
+
+networks:
+  backend_network:
+    driver: bridge
+  frontend_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
