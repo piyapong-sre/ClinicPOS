@@ -28,6 +28,19 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
+// Add CORS
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.WithOrigins("http://localhost:3000", "http://localhost:3001")
+              .AllowAnyMethod()
+              .AllowAnyHeader()
+              .WithExposedHeaders("X-Tenant-Id")
+              .AllowCredentials();
+    });
+});
+
 var app = builder.Build();
 
 // Check for seed command
@@ -55,6 +68,7 @@ if (app.Environment.IsDevelopment())
 // Configure the HTTP request pipeline
 app.UseExceptionHandling();
 app.UseHttpsRedirection();
+app.UseCors();
 app.UseJwtAuthentication();
 app.UseTenantMiddleware();
 app.MapControllers();

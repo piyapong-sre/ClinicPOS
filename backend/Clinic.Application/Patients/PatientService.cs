@@ -51,13 +51,32 @@ public class PatientService : IPatientService
 
     public async Task<Result<PatientDto>> CreateAsync(CreatePatientRequest request, CancellationToken cancellationToken = default)
     {
-        // Check for duplicate phone number within the same tenant
-        var existingPatient = await _repository.FindAsync(
-            p => p.PhoneNumber == request.PhoneNumber,
+        // Check for duplicate phone number within the same tenant (including soft-deleted records)
+        var tenantId = _tenantContext.TenantId;
+        var existingPatient = await _repository.FindFirstWithDeletedAsync(
+            p => p.PhoneNumber == request.PhoneNumber && p.TenantId == tenantId,
             cancellationToken);
 
-        if (existingPatient.Any())
+        if (existingPatient != null)
         {
+            if (existingPatient.IsDeleted)
+            {
+                // Restore the soft-deleted patient with updated information
+                existingPatient.IsDeleted = false;
+                existingPatient.FirstName = request.FirstName;
+                existingPatient.LastName = request.LastName;
+                existingPatient.Email = request.Email;
+                existingPatient.DateOfBirth = NormalizeToUtc(request.DateOfBirth);
+                existingPatient.Address = request.Address;
+                existingPatient.PrimaryBranchId = request.PrimaryBranchId;
+                existingPatient.UpdatedAt = DateTime.UtcNow;
+
+                await _repository.UpdateAsync(existingPatient, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+                return Result<PatientDto>.Success(MapToDto(existingPatient));
+            }
+
             return Result<PatientDto>.Failure(
                 Error.Conflict("A patient with this phone number already exists."));
         }
@@ -65,12 +84,12 @@ public class PatientService : IPatientService
         var patient = new Patient
         {
             Id = Guid.NewGuid(),
-            TenantId = _tenantContext.TenantId,
+            TenantId = tenantId,
             FirstName = request.FirstName,
             LastName = request.LastName,
             PhoneNumber = request.PhoneNumber,
             Email = request.Email,
-            DateOfBirth = request.DateOfBirth,
+            DateOfBirth = NormalizeToUtc(request.DateOfBirth),
             Address = request.Address,
             PrimaryBranchId = request.PrimaryBranchId,
             CreatedAt = DateTime.UtcNow
@@ -106,7 +125,7 @@ public class PatientService : IPatientService
         patient.LastName = request.LastName;
         patient.PhoneNumber = request.PhoneNumber;
         patient.Email = request.Email;
-        patient.DateOfBirth = request.DateOfBirth;
+        patient.DateOfBirth = NormalizeToUtc(request.DateOfBirth);
         patient.Address = request.Address;
         patient.PrimaryBranchId = request.PrimaryBranchId;
         patient.UpdatedAt = DateTime.UtcNow;
@@ -145,4 +164,19 @@ public class PatientService : IPatientService
         patient.PrimaryBranchId,
         patient.CreatedAt,
         patient.UpdatedAt);
+
+    /// <summary>
+    /// Converts DateTime to UTC. PostgreSQL requires timestamp with time zone to be UTC.
+    /// </summary>
+    private static DateTime? NormalizeToUtc(DateTime? dateTime)
+    {
+        if (dateTime == null) return null;
+
+        return dateTime.Value.Kind switch
+        {
+            DateTimeKind.Utc => dateTime.Value,
+            DateTimeKind.Local => dateTime.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dateTime.Value, DateTimeKind.Utc) // Assume Unspecified is UTC
+        };
+    }
 }

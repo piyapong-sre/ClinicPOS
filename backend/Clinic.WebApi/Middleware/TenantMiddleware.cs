@@ -18,9 +18,12 @@ public class TenantMiddleware
 
     public async Task InvokeAsync(HttpContext context, ITenantContext tenantContext)
     {
-        // Skip tenant resolution for health checks and OpenAPI endpoints
+        // Skip tenant resolution for health checks, OpenAPI endpoints, and auth endpoints
         var path = context.Request.Path.Value?.ToLower() ?? "";
-        if (path.StartsWith("/health") || path.StartsWith("/openapi") || path.StartsWith("/swagger"))
+        if (path.StartsWith("/health") ||
+            path.StartsWith("/openapi") ||
+            path.StartsWith("/swagger") ||
+            path.StartsWith("/api/auth"))
         {
             await _next(context);
             return;
