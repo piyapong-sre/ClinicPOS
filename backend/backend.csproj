@@ -7,6 +7,14 @@
     <RootNamespace>Clinic</RootNamespace>
   </PropertyGroup>
 
+  <!-- Exclude test project folder from compilation -->
+  <ItemGroup>
+    <Compile Remove="Clinic.Tests\**" />
+    <Content Remove="Clinic.Tests\**" />
+    <EmbeddedResource Remove="Clinic.Tests\**" />
+    <None Remove="Clinic.Tests\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- ASP.NET Core -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.1" />
